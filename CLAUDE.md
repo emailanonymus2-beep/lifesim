@@ -27,7 +27,7 @@ Vite + TypeScript, без фреймворков. Сохранения: localSto
 - Perchance центрирует текст по умолчанию — в CSS стоит text-align:left, не убирать.
 
 ## Где играть
-- Игра живёт на https://perchance.org/rklciwvdf3 (пароль у пользователя, не хранить). Обновление: собрать `npm run build:perchance`, вставить `perchance/game/html.html` в HTML-окно, пользователь жмёт save.
+- Игра живёт на https://perchance.org/rklciwvdf3 (пароль у пользователя, не хранить). HTML-окно генератора — маленький загрузчик: он берёт `play/game.js` с GitHub (github.com/emailanonymus2-beep/lifesim, ветка main). Обновление: `npm run build:perchance`, скопировать `dist-perchance/game.js` в `play/game.js`, закоммитить и запушить. В Perchance ничего менять не нужно, save не нужен.
 - Сборка вручную: `build-perchance.command` → вставить `perchance/game/html.html` в HTML-окно генератора (инструкция `perchance/game/README.md`). Там провайдер `perchanceNative` включается сам.
 - Локально: relay + Tampermonkey + `npm run dev` (как раньше).
 - Стили только в `src/style.ts` (для однофайловой сборки).
@@ -61,3 +61,9 @@ Vite + TypeScript, без фреймворков. Сохранения: localSto
 - «↻ Другая сцена» и «↶ Отменить ход» — через `back` (один шаг назад).
 - Следующая сцена и её картинка готовятся заранее, пока игрок читает итог (`startPrefetch`).
 - Альбом картинок хранится отдельно: `lifesim:album:<id>`.
+
+## Бухгалтер, действия, люди (декабрь 2026)
+- После каждого хода `refreshState` заново пишет панель «Сейчас» и имущество, сверяет деньги с сюжетом (`applyRefresh`).
+- Строки вида «Ида / Жива / 100» вырезаются из текста и ставят отношения (`PERSON_LINE`).
+- Кнопка «Действия» — готовые идеи по разделам; клик по человеку — действия с ним.
+- `assets` — имущество героя.
