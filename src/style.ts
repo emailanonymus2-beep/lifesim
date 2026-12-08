@@ -125,6 +125,10 @@ a { color:var(--accent); }
 .field > label, .field > .lbl { font-size:13px; color:var(--muted); display:flex; justify-content:space-between; }
 .field textarea { padding:13px 14px; background:var(--card); border:1px solid var(--line); border-radius:12px; font-size:15px; width:100%; resize:vertical; font:inherit; color:inherit; line-height:1.5; }
 .field textarea:focus { outline:none; border-color:var(--accent); }
+.sheet textarea, .sheet input[type=number] { padding:12px 14px; background:var(--card2); border:1px solid var(--line2); border-radius:12px; font:inherit; font-size:15px; color:var(--text); line-height:1.5; width:100%; box-sizing:border-box; resize:vertical; }
+.sheet input[type=number] { width:160px; }
+.sheet textarea:focus, .sheet input[type=number]:focus { outline:none; border-color:var(--accent); }
+.sheet input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); }
 .looks { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .looks .field > label { font-size:12px; }
 .field input, .field select { padding:13px 14px; background:var(--card); border:1px solid var(--line); border-radius:12px; font-size:16px; width:100%; }
