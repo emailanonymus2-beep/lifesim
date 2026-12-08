@@ -17,11 +17,14 @@ const CHILD_WORDS = /\b(child|children|kid|kids|boy|boys|girl|girls|baby|babies|
 const SEXUAL_WORDS = /\b(sexy|nude|naked|nudity|lingerie|cleavage|breasts?|seductive|erotic|nsfw|aroused|undress\w*|topless|bikini)\b/i;
 
 function mentionsMinor(desc: string): boolean {
-  if (!CHILD_WORDS.test(desc)) return false;
-  // "30-year-old" — взрослый; ловим числа < 18
-  const ages = [...desc.matchAll(/(\d{1,3})[- ]year[- ]old/gi)].map((m) => Number(m[1]));
-  if (ages.length && ages.every((a) => a >= 18) && !/\b(child|children|kid|kids|baby|toddler|infant|teen\w*|schoolboy|schoolgirl)\b/i.test(desc)) return false;
-  return true;
+  // любой возраст цифрой младше 18 — ребёнок
+  const ages = [...desc.matchAll(/(\d{1,3})[- ]years?[- ]old|\baged (\d{1,3})/gi)].map((m) => Number(m[1] ?? m[2]));
+  if (ages.some((a) => a < 18)) return true;
+  // убираем только тех, у кого явно 18+ («25-year-old girl», «girl aged 25»), и смотрим, остались ли дети
+  const rest = desc
+    .replace(/\b(\d{1,3})[- ]years?[- ]old(\s+\w+)?/gi, (m, n) => (Number(n) >= 18 ? ' ' : m))
+    .replace(/\b\w+,? aged (\d{1,3})/gi, (m, n) => (Number(n) >= 18 ? ' ' : m));
+  return CHILD_WORDS.test(rest);
 }
 
 const NO_HERO = /\b(no main character|without the main character)\b/i;
