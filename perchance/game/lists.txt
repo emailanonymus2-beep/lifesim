@@ -1,0 +1,5 @@
+title
+  Lifesim
+
+ai = {import:ai-text-plugin}
+t2i = {import:text-to-image-plugin}
