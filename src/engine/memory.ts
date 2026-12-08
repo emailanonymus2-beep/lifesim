@@ -1,3 +1,4 @@
+import { cfg } from '../config';
 import type { AiBlock } from './aiBlock';
 import { applyEffects, uid } from './engine';
 import type { Limits } from './rules';
@@ -12,7 +13,7 @@ export function addFact(c: Character, age: number, text: string): Character {
 }
 
 export function pushRecent(c: Character, e: RecentEntry): Character {
-  return { ...c, memory: { ...c.memory, recent: [...c.memory.recent, e].slice(-5) } };
+  return { ...c, memory: { ...c.memory, recent: [...c.memory.recent, e].slice(-cfg().recentScenes) } };
 }
 
 /**
@@ -51,7 +52,7 @@ export function applyAiBlock(c: Character, b: AiBlock, lim: Limits, _years = 0, 
   }
   // открытых нитей не больше 12: самые старые уходят в закрытые
   const open = next.threads.filter((t) => t.open);
-  for (const t of open.slice(0, Math.max(0, open.length - 12))) t.open = false;
+  for (const t of open.slice(0, Math.max(0, open.length - cfg().maxThreads))) t.open = false;
   next.threads = next.threads.slice(-40);
 
   if (gm) {

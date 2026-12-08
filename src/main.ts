@@ -7,6 +7,7 @@ import { refreshState, summarizeLife, translateLook, writeEpitaph, writeGm, writ
 import { emptyBlock } from './engine/aiBlock';
 import { addPhoto, loadAlbum } from './engine/album';
 import { LIMITS } from './engine/rules';
+import { DEFAULTS, SETTINGS_UI, actionsMap, cfg, list as cfgList, resetSettings, saveSettings, type Settings } from './config';
 import { deleteHero, exportHero, importHero, lastHeroId, listHeroes, loadHero, normalize, saveHero } from './engine/save';
 import { STAT_KEYS, STAT_LABELS, type Character, type GameEvent } from './engine/types';
 import { COUNTRIES, CULTURES, countryByName } from './engine/world';
@@ -77,13 +78,14 @@ function header(c: Character, before?: Character, ageBadge = false) {
   return `<header class="hdr" id="hdr"><div class="wrap">
     <div class="who"><b>${esc(c.name)}</b><span class="${ageBadge ? 'age-badge' : ''}">${ageText(c.days)} · ${currentYear(c)}</span></div>
     <div class="stats">${stats}<div class="stat"><span>деньги</span><span class="money">${money(c.money)}</span></div></div>
-    <div class="hdr-btns"><button class="btn sm" id="gmBtn" title="Гейм-мастер: правь мир напрямую">ГМ</button><button class="btn sm" id="lifeBtn">Жизнь</button><button class="btn sm" id="menuBtn">Меню</button></div>
+    <div class="hdr-btns"><button class="btn sm" id="gmBtn" title="Гейм-мастер: правь мир напрямую">ГМ</button><button class="btn sm" id="lifeBtn">Жизнь</button><button class="btn sm" id="setBtn2" title="Настройки">⚙</button><button class="btn sm" id="menuBtn">Меню</button></div>
   </div></header>`;
 }
 function bindHeader() {
   $('menuBtn')?.addEventListener('click', showMenu);
   $('lifeBtn')?.addEventListener('click', () => showLife());
   $('gmBtn')?.addEventListener('click', () => showGm());
+  $('setBtn2')?.addEventListener('click', () => showSettings());
 }
 function refreshHeader(c: Character, before?: Character) { $('hdr').outerHTML = header(c, before); bindHeader(); }
 
@@ -115,7 +117,7 @@ function showMenu() {
 
   app.innerHTML = `<div class="wrap menu">
     <div class="menu-top"><div><p class="caps" style="font-size:13px;letter-spacing:.14em">симулятор жизни</p><h1>Lifesim</h1></div>
-      <div style="display:flex;gap:12px"><button class="btn" id="impBtn">Загрузить из файла</button><button class="btn primary" id="newBtn">Новая жизнь</button></div></div>
+      <div style="display:flex;gap:12px"><button class="btn" id="setBtn">Настройки</button><button class="btn" id="impBtn">Загрузить из файла</button><button class="btn primary" id="newBtn">Новая жизнь</button></div></div>
     <div class="menu-row">${lastCard}
       ${list.length ? `<section class="lives"><h3 class="caps" style="margin-bottom:6px">Мои жизни</h3>${lives}</section>` : ''}</div>
     <input type="file" id="imp" accept=".json,application/json" hidden>
@@ -123,6 +125,7 @@ function showMenu() {
 
   if (last) $('cont').onclick = () => start(last);
   $('newBtn').onclick = () => showCreate();
+  $('setBtn').onclick = () => showSettings();
   $('newBig')?.addEventListener('click', () => showCreate());
   $('impBtn').onclick = () => $('imp').click();
   $<HTMLInputElement>('imp').onchange = async (e) => {
@@ -298,8 +301,9 @@ function showCreate(setup: HeroSetup = { ...randomSetup(), name: '', traits: [] 
 function start(c: Character) { persist(c); void playTurn(); }
 
 // ---------- ход ----------
-const SKIPS = ['неделя', 'месяц', 'полгода', 'год', '5 лет'];
-const FALLBACK_CHOICES = ['Жить как живётся', 'Рискнуть', 'Отступить'];
+// кнопки промотки и запасные варианты — в настройках (src/config.ts)
+const SKIPS = () => cfgList(cfg().skips);
+const FALLBACK_CHOICES = () => cfgList(cfg().fallbackChoices);
 
 function showWaiting(c: Character, label: string) {
   app.innerHTML = header(c, undefined, true) + `<div class="wrap cols"><main class="main">
@@ -330,7 +334,7 @@ const imgCache = new Map<string, Promise<string>>();
 
 async function computeNext(c: Character, skip?: string, rewrite?: string): Promise<NextRes> {
   const first = !rewrite && c.days === 0 && !c.memory.recent.length && !c.flags.scenes;
-  const seedEv = !first && !skip && !rewrite && Math.random() < 0.35 ? pickEvent(c, events) : null;
+  const seedEv = !first && !skip && !rewrite && Math.random() < cfg().eventChance ? pickEvent(c, events) : null;
   const seed = seedEv ? fill(seedEv.base, eventVars(c)) + (seedEv.aiHint ? ' ' + seedEv.aiHint : '') : undefined;
   const r = await writeNext(text, c, { first, skip, seed, rewrite });
   return { r, seedEv, first };
@@ -344,14 +348,14 @@ function applyNext(c: Character, res: NextRes, skip?: string, rewrite?: string):
   n = applyAiBlock(n, r.block, LIMITS.scene, days / YEAR);
   if (seedEv) n = { ...n, flags: { ...n.flags, [`seen:${seedEv.id}`]: true } };
   const gap = first ? 'Рождение' : rewrite ? (c.scene?.gap ?? 'Тот же момент') : `Прошло: ${r.block.passed || ageText(days)}`;
-  return { ...n, scene: { text: r.story, choices: n.dead ? [] : r.block.choices.length ? r.block.choices : FALLBACK_CHOICES, gap, eventId: seedEv?.id, raw: r.block.raw, image: r.block.image, skip } };
+  return { ...n, scene: { text: r.story, choices: n.dead ? [] : r.block.choices.length ? r.block.choices : FALLBACK_CHOICES(), gap, eventId: seedEv?.id, raw: r.block.raw, image: r.block.image, skip } };
 }
 
 function startPrefetch(c: Character) {
-  if (c.dead || c.scene) return;
+  if (c.dead || c.scene || !cfg().prefetchOn) return;
   const v = version;
   const p = computeNext(c).then((res) => {
-    if (!res.r.failed && res.r.block.image && !imgCache.has(res.r.block.image)) {
+    if (cfg().imagesOn && !res.r.failed && res.r.block.image && !imgCache.has(res.r.block.image)) {
       const st = applyNext(c, res);
       const req = buildImageRequest(res.r.block.image, st);
       const ip = image.generate(req);
@@ -519,6 +523,7 @@ function autoGrow(t: HTMLTextAreaElement, send: () => void) {
 function drawImage(c: Character) {
   const sc = c.scene!;
   const imgbox = $('imgbox');
+  if (!cfg().imagesOn) { imgbox?.remove(); return; }
   void (async () => {
     try {
       let desc = sc.image;
@@ -581,7 +586,7 @@ async function choose(label: string, custom: boolean) {
     ${debugBox('блок ИИ (последствия)', block.raw)}
     ${c.dead ? `<div class="err"><span>Смерть: ${esc(c.deathCause ?? '')}</span></div><div class="nextrow"><button class="btn go big" id="next">Конец →</button><button class="btn" id="gmDead">Гейм-мастер: отменить смерть…</button><button class="btn sm ghost" id="undo">↶ Отменить ход</button></div>` : `
     <div class="nextrow"><button class="btn go big" id="next">Дальше →</button>
-      <span class="muted" style="font-size:13px">или промотать:</span>${SKIPS.map((k) => `<button class="chip" data-skip="${k}">${k}</button>`).join('')}</div>
+      <span class="muted" style="font-size:13px">или промотать:</span>${SKIPS().map((k) => `<button class="chip" data-skip="${k}">${k}</button>`).join('')}</div>
     <div class="own"><textarea id="skipTo" rows="1" placeholder="Промотать до… («до 18 лет», «пока не построю империю», что угодно)" maxlength="2000"></textarea><button class="btn" id="actBtn2" title="Готовые идеи">Действия</button><button class="btn" id="skipBtn">Мотать</button></div>
     <div class="nextrow"><button class="btn sm ghost" id="undo">↶ Отменить ход</button><button class="btn sm ghost" id="gmHere">Гейм-мастер</button><span class="hint">Enter или пробел — дальше (ИИ сам решит, сколько прошло)</span></div>`}`;
   refreshHeader(c, before);
@@ -616,7 +621,7 @@ async function choose(label: string, custom: boolean) {
     void sum.then(async () => {
       if (hero?.id !== id || hero.scene) return;
       const v2 = version;
-      const b = await refreshState(text, hero, story).catch(() => null);
+      const b = cfg().bookkeeperOn ? await refreshState(text, hero, story).catch(() => null) : null;
       if (b && hero?.id === id && version === v2 && !hero.scene) {
         persist(applyRefresh(hero, b));
         if (document.querySelector('.side') && document.getElementById('next')) { refreshSide(); refreshHeader(hero, before); }
@@ -740,15 +745,8 @@ function showLife(tab: LifeTab = 'chron') {
 }
 
 // ---------- действия и люди ----------
-const ACTIONS: Record<string, string[]> = {
-  'Работа и учёба': ['Пойти учиться', 'Устроиться на работу', 'Попросить повышение', 'Уволиться', 'Открыть свой бизнес', 'Освоить новый навык'],
-  'Отношения': ['Найти новых друзей', 'Пойти на свидание', 'Помириться с кем-то', 'Завести семью', 'Порвать отношения', 'Побыть одному'],
-  'Деньги': ['Вложить деньги', 'Купить недвижимость', 'Купить что-то очень дорогое', 'Сыграть в казино', 'Пожертвовать на благотворительность', 'Взять кредит'],
-  'Здоровье и тело': ['Пойти в спортзал', 'Сходить к врачу', 'Сесть на диету', 'Сделать пластическую операцию', 'Сделать тату', 'Отдохнуть как следует'],
-  'Риск и криминал': ['Украсть', 'Обмануть кого-то', 'Начать драку', 'Связаться с мафией', 'Сбежать от закона'],
-  'Путешествия': ['Поехать в отпуск', 'Переехать в другой город', 'Переехать в другую страну', 'Отправиться в экспедицию'],
-  'Безумное': ['Пойти в политику', 'Захватить власть', 'Основать культ', 'Искать бессмертие', 'Изучать запретное знание'],
-};
+// список идей — в настройках (src/config.ts → actions)
+const ACTIONS = () => actionsMap(cfg().actions);
 
 /** Положить текст в поле действия (сцена) или промотки (итог хода) — игрок может дописать */
 function useAction(textToUse: string, send = false) {
@@ -774,7 +772,7 @@ function showActions() {
     <div class="top" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px"><div><h1>Действия</h1>
       <p class="muted" style="margin:6px 0 0;font-size:15px">Выбери идею — она встанет в поле, и её можно дописать. Или сразу «Сделать».</p></div>
       <button class="btn icon" id="closeAct" aria-label="Закрыть">${SVG.close}</button></div>
-    ${Object.entries(ACTIONS).map(([cat, list]) => `<section style="display:flex;flex-direction:column;gap:8px"><h2 class="caps">${cat}</h2>
+    ${Object.entries(ACTIONS()).map(([cat, list]) => `<section style="display:flex;flex-direction:column;gap:8px"><h2 class="caps">${cat}</h2>
       <div class="chips">${list.map((a) => `<button class="chip" data-act="${esc(a)}">${esc(a)}</button>`).join('')}</div></section>`).join('')}
   </div>`;
   ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
@@ -853,3 +851,47 @@ function showDeath(c: Character) {
 }
 
 showMenu();
+
+// ---------- настройки ----------
+function showSettings() {
+  document.querySelector('.overlay')?.remove();
+  const s = cfg();
+  const field = (k: keyof Settings, label: string, hint?: string) => {
+    const v = s[k];
+    const changed = v !== DEFAULTS[k] ? ' <span class="muted" style="font-size:12px">· изменено</span>' : '';
+    const h = hint ? `<span class="muted" style="font-size:13px">${esc(hint)}</span>` : '';
+    if (typeof v === 'boolean') return `<label style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-set="${k}" ${v ? 'checked' : ''}><span>${esc(label)}${changed}</span>${h}</label>`;
+    if (typeof v === 'number') return `<label style="display:flex;flex-direction:column;gap:4px"><span>${esc(label)}${changed}</span>${h}<input type="number" step="any" data-set="${k}" value="${v}" style="max-width:160px"></label>`;
+    const rows = Math.min(14, Math.max(2, String(v).split('\n').length + 1, Math.ceil(String(v).length / 90)));
+    return `<label style="display:flex;flex-direction:column;gap:4px"><span>${esc(label)}${changed}</span>${h}<textarea data-set="${k}" rows="${rows}">${esc(String(v))}</textarea></label>`;
+  };
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="sheet">
+    <div class="top" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px"><div><h1>Настройки</h1>
+      <p class="muted" style="margin:6px 0 0;font-size:15px">Всё сохраняется в этом браузере. Защиту детей поменять нельзя — она зашита в код.</p></div>
+      <button class="btn icon" id="closeSet" aria-label="Закрыть">${SVG.close}</button></div>
+    ${SETTINGS_UI.map((g) => `<section style="display:flex;flex-direction:column;gap:12px"><h2 class="caps">${esc(g.title)}</h2>${g.items.map(([k, l, h]) => field(k, l, h)).join('')}</section>`).join('')}
+    <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn primary" id="saveSet">Сохранить</button><button class="btn ghost" id="resetSet">Сбросить к стандартным</button></div>
+  </div>`;
+  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+  document.body.appendChild(ov);
+  $('closeSet').onclick = () => ov.remove();
+  $('saveSet').onclick = () => {
+    const n = { ...s } as Record<string, unknown>;
+    ov.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-set]').forEach((el) => {
+      const k = el.dataset.set as keyof Settings;
+      const d = DEFAULTS[k];
+      if (typeof d === 'boolean') n[k] = (el as HTMLInputElement).checked;
+      else if (typeof d === 'number') { const x = Number(el.value); n[k] = el.value.trim() !== '' && Number.isFinite(x) ? x : d; }
+      else n[k] = el.value.trim() || d;
+    });
+    saveSettings(n as unknown as Settings);
+    ov.remove();
+  };
+  let sure = false;
+  $('resetSet').onclick = () => {
+    if (!sure) { sure = true; $('resetSet').textContent = 'Точно сбросить? Нажми ещё раз'; return; }
+    resetSettings(); ov.remove(); showSettings();
+  };
+}

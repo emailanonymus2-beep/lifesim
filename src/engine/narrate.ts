@@ -2,11 +2,13 @@ import type { TextProvider } from '../ai/types';
 import { emptyBlock, splitBlock, type AiBlock } from './aiBlock';
 import { ageText, currentYear, personAge } from './engine';
 import { lookText } from './hero';
-import { HARD_RULES, LIMITS, STYLE_PROMPT } from './rules';
+import { cfg } from '../config';
+import { HARD_RULES, LIMITS, stylePrompt } from './rules';
 import { STAT_KEYS, STAT_LABELS, type Character, type Effects } from './types';
 import { cultureFor, nameSamples } from './world';
 
-const SYSTEM = `${STYLE_PROMPT}\n${HARD_RULES}`;
+/** Системная инструкция: настройки игрока + жёсткие правила (их не убрать) */
+const system = () => `${stylePrompt()}\n${HARD_RULES}`;
 const IMAGE_EXAMPLE = 'In a dusty courtyard sandbox, the main character and a boy of the same age build a lopsided sand castle, warm late afternoon sun through chestnut trees.';
 
 /** Если ИИ не дал строку КАРТИНКА — отдельный короткий запрос */
@@ -140,7 +142,7 @@ export async function writeNext(ai: TextProvider, c: Character, o: NextOpts = {}
     'НЕ перечисляй варианты внутри текста сцены и не спрашивай «что сделаешь?».',
   ].filter(Boolean).join('\n\n');
   try {
-    const r = splitBlock(await ai.generate({ system: SYSTEM, prompt, maxTokens: 700 }));
+    const r = splitBlock(await ai.generate({ system: system(), prompt, maxTokens: cfg().tokensScene }));
     r.story = stripChoiceEcho(r.story, r.block.choices);
     if (!r.story) return { story: '', block: emptyBlock(), failed: true };
     return r;
@@ -178,7 +180,7 @@ export async function writeGm(ai: TextProvider, c: Character, ask: string): Prom
     ].join('\n'),
   ].join('\n\n');
   try {
-    const r = splitBlock(await ai.generate({ system: HARD_RULES, prompt, maxTokens: 500 }));
+    const r = splitBlock(await ai.generate({ system: HARD_RULES, prompt, maxTokens: cfg().tokensGm }));
     if (!r.block.ok) return { ...r, failed: true };
     return r;
   } catch (e) {
@@ -205,7 +207,7 @@ export async function writeOutcome(
     'ЗАПОМНИТЬ пиши всегда.',
   ].filter(Boolean).join('\n\n');
   try {
-    const r = splitBlock(await ai.generate({ system: SYSTEM, prompt, maxTokens: 550 }));
+    const r = splitBlock(await ai.generate({ system: system(), prompt, maxTokens: cfg().tokensOutcome }));
     if (!r.story) return { ...r, failed: true };
     return r;
   } catch (e) {
@@ -233,7 +235,7 @@ export async function refreshState(ai: TextProvider, c: Character, lastStory: st
     ].join('\n'),
   ].join('\n\n');
   try {
-    const { block } = splitBlock(await ai.generate({ system: HARD_RULES, prompt, maxTokens: 500 }));
+    const { block } = splitBlock(await ai.generate({ system: HARD_RULES, prompt, maxTokens: cfg().tokensBookkeeper }));
     return block.ok ? block : null;
   } catch { return null; }
 }
@@ -250,7 +252,7 @@ export async function summarizeLife(ai: TextProvider, c: Character): Promise<{ t
     'Сожми всё в один рассказ из 4-8 предложений, от третьего лица. Сохрани имена, важные события, травмы, привязанности, преступления, болезни, необычные способности. Без вступлений, только рассказ.',
   ].filter(Boolean).join('\n\n');
   try {
-    const { story } = splitBlock(await ai.generate({ system: HARD_RULES, prompt, maxTokens: 500 }));
+    const { story } = splitBlock(await ai.generate({ system: HARD_RULES, prompt, maxTokens: cfg().tokensSummary }));
     return story.length > 40 ? { text: story, upTo } : null;
   } catch {
     return null;
@@ -264,7 +266,7 @@ export async function writeEpitaph(ai: TextProvider, c: Character): Promise<stri
     `${c.name} умер${c.gender === 'f' ? 'ла' : ''} в ${c.age}${c.deathCause ? ` (${c.deathCause})` : ''}. Напиши 3-5 предложений о том, какой была эта жизнь, от третьего лица, честно, без пафоса. Только текст.`,
   ].join('\n\n');
   try {
-    const { story } = splitBlock(await ai.generate({ system: SYSTEM, prompt, maxTokens: 350 }));
+    const { story } = splitBlock(await ai.generate({ system: system(), prompt, maxTokens: cfg().tokensEpitaph }));
     return story.length > 30 ? story : null;
   } catch { return null; }
 }

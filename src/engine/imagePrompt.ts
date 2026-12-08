@@ -1,3 +1,4 @@
+import { cfg } from '../config';
 import type { ImageRequest } from '../ai/types';
 import { lookPrompt } from './hero';
 import type { Character, HeroGender, Look } from './types';
@@ -7,9 +8,7 @@ import type { Character, HeroGender, Look } from './types';
  * код добавляет словесный портрет героя и стиль.
  * Если в кадре может быть ребёнок — жёсткий запрет на откровенное. Не ослаблять.
  */
-export const STYLE = '2D anime screencap, anime key visual, cel shading, clean bold lineart, vibrant flat colors, expressive anime eyes, shonen anime aesthetic, hand-drawn anime background';
-const NEG_STYLE = 'photorealistic, realistic, photo, photograph, 3d render, cgi, hyperrealistic, semi-realistic, western cartoon';
-const NEG_BASE = `text, letters, words, caption, watermark, signature, speech bubble, logo, extra fingers, deformed hands, blurry, ${NEG_STYLE}`;
+// Стиль, negative и размеры — в настройках (src/config.ts). Ниже — защита детей, она не настраивается.
 const NEG_MINOR = 'nsfw, nude, naked, nudity, cleavage, breasts, lingerie, underwear, swimsuit, bikini, sexy, seductive, suggestive, erotic, revealing clothes, bare shoulders, makeup, lipstick, blush, adult woman, adult body, pin-up';
 const SAFE_MINOR = 'age-appropriate modest clothing, fully clothed, innocent, wholesome, non-sexual';
 
@@ -35,19 +34,21 @@ export function buildImageRequest(desc: string, c: Character): ImageRequest & { 
   const minorSafe = (withHero && c.age < 18) || mentionsMinor(d);
   if (minorSafe && SEXUAL_WORDS.test(d)) d = `an everyday scene from the life of a ${c.age}-year-old`;
   if (!d) d = `an everyday scene from the life of a ${c.age}-year-old person`;
+  const { imageStyle: STYLE, imageNegative: NEG_BASE } = cfg();
   return {
     prompt: [d, hero, minorSafe ? SAFE_MINOR : '', STYLE].filter(Boolean).join('. '),
     negative: minorSafe ? `${NEG_MINOR}, ${NEG_BASE}` : NEG_BASE,
-    width: 768, height: 512,
+    width: cfg().imageWidth, height: cfg().imageHeight,
     minorSafe,
   };
 }
 
 /** Портрет героя при создании: взрослый (20 лет), всегда без откровенного */
 export function buildPortraitRequest(l: Look, cultureId: string, g: HeroGender): ImageRequest {
+  const { imageStyle: STYLE, imageNegative: NEG_BASE } = cfg();
   return {
     prompt: `anime character portrait, upper body, facing viewer, ${lookPrompt(l, cultureId, g, 20)}, casual everyday clothes, plain soft background. ${STYLE}`,
     negative: `nsfw, nude, naked, nudity, cleavage, lingerie, underwear, sexy, seductive, erotic, ${NEG_BASE}, multiple people`,
-    width: 512, height: 768,
+    width: cfg().portraitWidth, height: cfg().portraitHeight,
   };
 }
